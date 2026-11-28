@@ -1,0 +1,101 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[spanish,es-noquoting]{babel}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{csquotes}
+\usepackage[backend=biber,style=ieee]{biblatex}
+\usepackage{hyperref}
+
+\addbibresource{referencias.bib}
+\setcounter{biburllcpenalty}{7000}
+\setcounter{biburlucpenalty}{8000}
+\hypersetup{colorlinks=true,linkcolor=black,citecolor=blue,urlcolor=blue}
+\setlength{\parskip}{3pt}
+
+% Encabezado de cada apartado del análisis (en línea, para ahorrar espacio)
+\newcommand{\apartado}[1]{\par\noindent\textbf{#1}\enspace}
+
+\begin{document}
+
+% ------------------------------------------------------------------ CARÁTULA
+\pagenumbering{Alph}
+\begin{titlepage}
+  \centering
+  {\Large\bfseries Universidad Técnica Estatal de Quevedo\par}
+  \vspace{0.3cm}
+  {\large Facultad de Ciencias de la Computación\par}
+  {\large Carrera de Software\par}
+  \vspace{2.5cm}
+  {\large Asignatura: Aplicaciones Distribuidas\par}
+  \vspace{0.3cm}
+  {\large Actividad FORM-IC-01\par}
+  \vspace{1.5cm}
+  {\LARGE\bfseries Análisis de caso: Khan Academy y el proyecto Goliath\par}
+  \vspace{0.4cm}
+  {\large Del monolito en Python~2 a microservicios en Go\\ con un gateway de GraphQL federation\par}
+  \vspace{2.5cm}
+  \begin{tabular}{rl}
+    \textbf{Estudiante:} & SANCHEZ VERA DARWIN JOEL \\[2pt]
+    \textbf{Nivel:}      & 7mo A \\[2pt]
+    \textbf{Docente:}    & GUERRERO ULLOA GLEISTON CICERON \\
+  \end{tabular}
+  \vfill
+  {\large 28 de noviembre de 2026\par}
+\end{titlepage}
+\pagenumbering{arabic}
+
+% ------------------------------------------------------- ANÁLISIS (1 PÁGINA)
+\apartado{a) Descripción del caso.}
+Khan Academy es una plataforma educativa en la que confían \enquote{millones de personas} cada mes \cite{dangoor2019}. Su backend era un monolito de Python~2 sobre Google App Engine y Cloud Datastore; en la primavera de 2020 quedaban cerca de un millón de líneas por portar \cite{kosarchyn2021}. El proyecto Goliath lo sustituyó por servicios en Go a los que se llega por un gateway de GraphQL federation (Apollo). Al cierre se contaron 3,5 años calendario, 40 personas-año, 1\,038\,733 líneas de Python reemplazadas por 1\,151\,473 de Go, más de 3000 tareas en Jira y más de 100 ingenieros \cite{genisio2023}.
+
+\apartado{b) Por qué eligieron el estilo y qué tenían antes.}
+Python~2 llegaba a su fin de vida el 1 de enero de 2020 y nadie garantizaba su soporte en App Engine \cite{dangoor2019,kosarchyn2021}. Pasar a Python~3 obligaba a cambiar también de generación de App Engine, y las herramientas de compatibilidad no funcionaron con sus librerías; portar a otro lenguaje costaba más, pero lo juzgaron rentable \cite{dangoor2021tech}. Go ganó a Kotlin por usar mucha menos memoria con un rendimiento parecido y por compilar rápido; la meta era un lenguaje \enquote{un orden de magnitud} más veloz para bajar costos de servidor \cite{dangoor2019}. Los servicios vinieron casi solos: el código Go correría en procesos separados del Python, y cada servicio podría desplegarse aparte, de modo que un mal despliegue no tumbara todo. GraphQL ya era su API, y la federación dejó que el gateway armara cada respuesta con datos de varios servicios, tratando al monolito como uno más \cite{dangoor2020}.
+
+\apartado{c) Beneficios obtenidos.}
+El 30 de agosto de 2021 los servicios nuevos atendían el 95\,\% del tráfico, a cuatro meses de una estimación hecha 20 meses antes \cite{kosarchyn2021}. En rendimiento, una clase de 1000 estudiantes que tardaba 28~s en cargar con Python pasó a 4~s con Go, y ciertas cargas masivas bajaron de unas 100 advertencias de contención por hora en Datastore a casi cero \cite{dangoor2021go}. El proyecto cerró cuatro días antes del plazo contractual \cite{genisio2023}. No encontré cifras publicadas de ahorro en hosting: en 2021 lo presentaban todavía como una apuesta a largo plazo \cite{dangoor2021tech}.
+
+\apartado{d) Desafíos y cómo los resolvieron.}
+Para migrar sin cortar el servicio marcaron cada campo del esquema (más de 5000) con una directiva \texttt{@migrate}: en modo \emph{lado a lado} el gateway consultaba a Python y a Go, comparaba, registraba diferencias y devolvía la respuesta de Python; luego venían el canario y la migración definitiva \cite{dangoor2020}. Las mutaciones no admitían esa comparación y pasaron por canario, empezando en el 1\,\% de usuarios \cite{dangoor2021tech}. Muchas llamadas a funciones se volvieron consultas entre servicios, el costo que \cite{correia2022} describe para toda migración de este tipo; lo contuvieron con una regla: cada servicio es dueño de sus datos y los demás solo entran por GraphQL, evitando que una petición se convierta en mil llamadas \cite{dangoor2021tech}. El gateway en Node resultó lento y terminaron escribiendo uno propio en Go, lo que los retrasó \cite{genisio2023}. Contra el desborde de alcance fijaron un port lo más directo posible y sin funciones nuevas en Python \cite{kosarchyn2021}. El precio no fue solo técnico: el trabajo de producto se detuvo, hubo golpes al SEO y mucha rotación \cite{genisio2023}.
+
+\apartado{e) Aplicación al PFC (SGAC).}
+El SGAC tiene 5 módulos, una base de datos y 4 desarrolladores; Khan necesitó más de 100 ingenieros y aun así congeló su producto. Partirlo en decenas de servicios multiplicaría despliegues que la Dirección TIC debe aprobar y que nadie del equipo podría operar, así que lo dejaría como monolito modular. Sí tomaría la propiedad de datos: cada módulo con su propio esquema dentro de la misma base y acceso a datos ajenos solo por la interfaz del módulo dueño. Eso encierra el promedio y la matrícula leídos del SGA en un único módulo, lo que facilita cumplir la LOPDP, y deja abierta una extracción futura, cuya identificación sigue siendo un problema abierto \cite{oumoussa2024}. Del gateway tomaría la idea, no Apollo: una capa única hacia SGA, SMTP, IA y firma electrónica con tiempos de espera, reintentos y registro de latencia y errores, justo lo que más miden los productos de API Gateway \cite{dossantos2025}; si la firma cae, la postulación debe seguir. Federar 5 módulos internos solo añadiría saltos de red. La migración lado a lado no aplica porque no reemplazamos un sistema previo, aunque su lógica se parece a nuestra regla de IA: la IA propone, pero la respuesta que vale es la validada por una persona.
+
+% ---------------------------------------------------------------- REFERENCIAS
+\newpage
+\printbibliography[title={Referencias}]
+
+% --------------------------------------------------------------------- ANEXO
+\newpage
+\appendix
+\section*{Anexo: Evidencias de autoría}
+
+\subsection*{A.1 Captura anotada de la fuente principal}
+Fuente principal del caso: \citetitle{dangoor2019} \cite{dangoor2019}.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.8\textwidth]{capturas/fuente_principal_01.png}\\[2pt]
+  {\small (a) Encabezado del artículo: título, fecha y autor.}\\[8pt]
+  \includegraphics[width=0.8\textwidth]{capturas/fuente_principal_02.png}\\[2pt]
+  {\small (b) Sección \enquote{Del monolito a los servicios}, con el texto resaltado.}
+  \caption{Capturas de la fuente principal \cite{dangoor2019}, vista con la traducción automática del navegador.}
+  \label{fig:fuente}
+\end{figure}
+
+\subsection*{A.2 Sistema conocido de primera mano con el mismo estilo}
+\textbf{Sistema:} Spotify. \textbf{Mi uso:} tengo el plan Premium Familiar y lo uso en el celular, en la web y en la PC. Escucho música y la descargo para oírla sin conexión.
+
+\textbf{Lo que he notado:} nunca he visto que la aplicación falle. Al entrar en una lista, las canciones tardan un poco en cargar, y cuando deslizo hacia abajo en una lista larga la app se pone lenta por la cantidad de información que muestra.
+
+\textbf{Relación con el estilo:} en su blog técnico, Spotify describe un backend dividido en servicios a cargo de equipos autónomos, comunicados por petición-respuesta, mensajería y publicación/suscripción, con una capa de mensajería que aplica límites de tasa y permisos \cite{spotify2013}. Que la misma cuenta funcione igual en tres clientes distintos encaja con un backend que ofrece los mismos servicios a varias aplicaciones. La demora al abrir o recorrer una lista podría deberse a que los datos se piden por partes, pero desde fuera no puedo saber qué servicio responde ni si la causa está en la red, en el dispositivo o en el servidor. La fuente es de 2013 y no explica ese comportamiento.
+
+\subsection*{A.3 Declaración de uso de IA}
+En esta actividad utilicé Claude Code (de Anthropic) como herramienta de apoyo. La IA me ayudó a buscar e identificar las fuentes más relevantes para la investigación, me recomendó qué caso real utilizar como ejemplo de aplicación y revisó el documento para corregir errores gramaticales y mejorar la redacción.
+
+La selección final de las fuentes, el caso de estudio y el contenido del documento fueron revisados por mí. La responsabilidad sobre el contenido entregado es mía.
+
+\end{document}
